@@ -51,7 +51,7 @@ class DocumentLocalApp(MDApp):
             # of leaving the user with a black screen and an immediate exit.
             return Label(
                 text=(
-                    "Лист: не удалось загрузить интерфейс.\\n"
+                    "Документы: не удалось загрузить интерфейс.\\n"
                     "Ошибка записана в local_office_startup.log\\n\\n"
                     + str(exc)
                 ),
@@ -111,7 +111,7 @@ class DocumentLocalApp(MDApp):
                 intent = Intent("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION")
                 intent.setData(Uri.parse("package:" + str(current.getPackageName())))
                 current.startActivity(intent)
-                self.root.ids.status_label.text = "Разрешите приложению «Лист» доступ ко всем файлам. После возврата документы появятся автоматически."
+                self.root.ids.status_label.text = "Разрешите приложению «Документы» доступ ко всем файлам. После возврата документы появятся автоматически."
             else:
                 from android.permissions import request_permissions, Permission
                 request_permissions(
@@ -214,7 +214,7 @@ class DocumentLocalApp(MDApp):
 
         if not has_access:
             container.add_widget(MDLabel(
-                text="Чтобы Лист сам нашёл документы на устройстве, разрешите доступ ко всем файлам.",
+                text="Чтобы приложение само нашло документы на устройстве, разрешите доступ ко всем файлам.",
                 size_hint_y=None, height="64dp"))
             container.add_widget(MDFillRoundFlatButton(
                 text="Разрешить доступ ко всем файлам", size_hint_x=1,
@@ -456,7 +456,7 @@ class DocumentLocalApp(MDApp):
     def _refresh_language(self):
         en = getattr(self, "language", "ru") == "en"
         try:
-            self.root.ids.app_title.title = "Leaf" if en else "Лист"
+            self.root.ids.app_title.title = "Documents" if en else "Документы"
             self.root.ids.workspace_title.text = "Your workspace" if en else "Ваше рабочее пространство"
             self.root.ids.editor_title.text = "Document editor" if en else "Редактор документов"
             self.root.ids.status_label.text = "Choose a file or create a new document." if en else "Откройте файл или создайте новый документ."
@@ -584,7 +584,7 @@ class DocumentLocalApp(MDApp):
                       radius=[22, 22, 22, 22], elevation=10,
                       md_bg_color=(0.97, 0.985, 1, 1) if self.theme_cls.theme_style == "Light" else (0.07, 0.10, 0.16, 1))
         card.add_widget(MDLabel(
-            text="Добро пожаловать в «Лист»" if not en else "Welcome to Leaf",
+            text="Добро пожаловать в «Документы»" if not en else "Welcome to Documents",
             font_style="H6", bold=True, size_hint_y=None, height="42dp",
             theme_text_color="Custom",
             text_color=(0.06, 0.12, 0.22, 1) if self.theme_cls.theme_style == "Light" else (1, 1, 1, 1)))
@@ -1621,7 +1621,7 @@ class DocumentLocalApp(MDApp):
             card = MDCard(orientation="vertical", size_hint_y=None,
                           padding="10dp", spacing="8dp", radius=[12, 12, 12, 12],
                           md_bg_color=(1, 1, 1, 1), elevation=2)
-            card.add_widget(MDLabel(text=sheet.get("name", "Лист"),
+            card.add_widget(MDLabel(text=sheet.get("name", "Документ"),
                 size_hint_y=None, height="32dp", bold=True,
                 theme_text_color="Custom", text_color=(0.12, 0.35, 0.22, 1)))
             columns = max((len(row) for row in rows), default=1)
