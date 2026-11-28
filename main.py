@@ -958,7 +958,7 @@ class DocumentLocalApp(MDApp):
                 return
             if self.current_file_format == "pdf":
                 self.root.ids.save_btn.disabled = True
-                self.show_pdf_viewer()
+                self._open_pdf_safely()
                 self.root.ids.status_label.text = "Открыт PDF: " + self.current_file_name
                 return
             if self.current_file_format == "image":
