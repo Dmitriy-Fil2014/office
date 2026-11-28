@@ -1,4 +1,4 @@
-name: Лист — debug APK
+name: Документы — APK
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
       - feature/leaf-modern-office-debug
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-debug:
@@ -86,12 +86,19 @@ jobs:
           mkdir -p dist
           mapfile -t apks < <(find bin -maxdepth 1 -type f -name '*-debug.apk' -print)
           test "${#apks[@]}" -ge 1
-          cp "${apks[0]}" dist/List-debug.apk
+          cp "${apks[0]}" dist/Documents.apk
           ls -lh dist/List-debug.apk
       - name: Загрузить APK
         uses: actions/upload-artifact@v4
         with:
-          name: List-Debug-APK
+          name: Documents-APK
           path: dist/List-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Создать GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.0.3 dist/Documents.apk \
+            --title "Документы 1.0.3" \
+            --notes "Первый релиз приложения под новым названием «Документы». Включает исправление открытия PDF на Android с резервным режимом просмотра."
