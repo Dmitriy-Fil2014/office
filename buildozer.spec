@@ -1,8 +1,8 @@
 [app]
-title = Лист
+title = Документы
 package.name = localoffice
 package.domain = org.secure.office
-version = 1.0.2
+version = 1.0.3
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,txt
 icon.filename = app_icon.png
