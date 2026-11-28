@@ -87,12 +87,12 @@ jobs:
           mapfile -t apks < <(find bin -maxdepth 1 -type f -name '*-debug.apk' -print)
           test "${#apks[@]}" -ge 1
           cp "${apks[0]}" dist/Documents.apk
-          ls -lh dist/List-debug.apk
+          ls -lh dist/Documents.apk
       - name: Загрузить APK
         uses: actions/upload-artifact@v4
         with:
           name: Documents-APK
-          path: dist/List-debug.apk
+          path: dist/Documents.apk
           if-no-files-found: error
           retention-days: 14
       - name: Создать GitHub Release
