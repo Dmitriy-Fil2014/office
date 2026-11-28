@@ -309,7 +309,7 @@ class DocumentLocalApp(MDApp):
                 self.show_presentation_viewer()
             elif self.current_file_format == "pdf":
                 self.root.ids.save_btn.disabled = True
-                self.show_pdf_viewer()
+                self._open_pdf_safely()
             elif self.current_file_format == "image":
                 self.show_image_viewer()
             else:
@@ -1299,6 +1299,29 @@ class DocumentLocalApp(MDApp):
 
     def apply_word_highlight(self):
         self._editor_selection_wrap("[highlight=#FFF176]", "[/highlight]")
+
+    def _open_pdf_safely(self):
+        """Prefer the native Android PDF renderer, but keep PDFs readable if JNI fails."""
+        try:
+            self.show_pdf_viewer()
+        except Exception as render_error:
+            # Some Android/Pyjnius combinations can reject PdfRenderer JNI
+            # arguments (for example, "Invalid ID: 63"). Do not fail the whole
+            # document-open operation: fall back to the bundled PDF text reader.
+            try:
+                text = self._get_processor().read_pdf_bytes(self.current_file_bytes)
+                self.root.ids.file_content_view.text = text
+                self.root.ids.save_btn.disabled = True
+                self.show_fullscreen_text_editor(text)
+                self.root.ids.status_label.text = (
+                    "PDF открыт в текстовом режиме. Ошибка графического просмотра: "
+                    + str(render_error)
+                )
+            except Exception as fallback_error:
+                raise RuntimeError(
+                    "Не удалось отобразить PDF: " + str(render_error)
+                    + ". Не удалось извлечь текст: " + str(fallback_error)
+                ) from fallback_error
 
     def show_pdf_viewer(self):
         """Render PDF pages with Android PdfRenderer in a polished vertical reader."""
