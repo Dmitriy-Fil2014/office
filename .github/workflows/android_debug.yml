@@ -61,7 +61,21 @@ jobs:
         run: |
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install "buildozer==1.5.0" "Cython==0.29.36"
-          python -m pip install "python-docx" "openpyxl" "pypdf" "python-pptx" "lxml==4.9.3" "typing_extensions==4.12.2"
+          python -m pip install "python-docx" "openpyxl" "pypdf" "python-pptx" "lxml==4.9.3" "typing_extensions==4.12.2" "Pillow"
+      - name: Исправить формат иконки Android
+        run: |
+          python - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          source = Path("app_icon.png")
+          image = Image.open(source)
+          image.load()
+          image.convert("RGBA").save("app_icon_fixed.png", format="PNG", optimize=True)
+          Path("app_icon_fixed.png").replace(source)
+          check = Image.open(source)
+          check.verify()
+          print(f"Android icon converted to valid PNG: {source.stat().st_size} bytes")
+          PY
       - name: Проверить исходный код
         run: |
           python -m py_compile main.py document_core.py odt_support.py
