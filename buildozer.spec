@@ -2,7 +2,7 @@
 title = Документы
 package.name = localoffice
 package.domain = org.secure.office
-version = 1.0.3
+version = 1.0.4
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,txt
 icon.filename = app_icon.png
