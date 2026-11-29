@@ -140,6 +140,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.0.4 dist/Documents.apk \
-            --title "Документы 1.0.4" \
-            --notes "Пользовательская Release-сборка APK, подписанная ключом разработчика."
+          if gh release view v1.0.4 >/dev/null 2>&1; then
+            gh release upload v1.0.4 dist/Documents.apk --clobber
+          else
+            gh release create v1.0.4 dist/Documents.apk \
+              --title "Документы 1.0.4" \
+              --notes "Пользовательская Release-сборка APK, подписанная ключом разработчика."
+          fi
