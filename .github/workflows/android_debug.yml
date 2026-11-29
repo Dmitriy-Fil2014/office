@@ -1,4 +1,4 @@
-name: Документы — APK
+name: Документы — Release APK
 
 on:
   workflow_dispatch:
@@ -10,14 +10,18 @@ permissions:
   contents: write
 
 jobs:
-  build-debug:
-    name: Сборка отладочного APK
+  build-release:
+    name: Сборка пользовательского APK
     runs-on: ubuntu-22.04
     timeout-minutes: 120
     env:
       BUILDOZER_ALLOW_KIVY_BUILD_FROM_ROOT: "1"
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      P4A_RELEASE_KEYSTORE: ${{ runner.temp }}/documents-release.keystore
+      P4A_RELEASE_KEYSTORE_PASSWD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      P4A_RELEASE_KEYALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      P4A_RELEASE_KEYALIAS_PASSWD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - name: Получить исходный код
         uses: actions/checkout@v4
@@ -47,8 +51,6 @@ jobs:
           echo "ANDROIDNDK=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
           mkdir -p "$HOME/.buildozer/android/platform"
           ln -sfn "$ANDROID_HOME" "$HOME/.buildozer/android/platform/android-sdk"
-          # python-for-android calls the legacy path; use a wrapper so sdkmanager
-          # resolves its own libraries from cmdline-tools/latest.
           mkdir -p "$ANDROID_HOME/tools/bin"
           cat > "$ANDROID_HOME/tools/bin/sdkmanager" <<EOF
           #!/usr/bin/env bash
@@ -60,7 +62,7 @@ jobs:
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install "buildozer==1.5.0" "Cython==0.29.36"
           python -m pip install "python-docx" "openpyxl" "pypdf" "python-pptx" "lxml==4.9.3" "typing_extensions==4.12.2"
-      - name: Проверить Python и ODT
+      - name: Проверить исходный код
         run: |
           python -m py_compile main.py document_core.py odt_support.py
           python - <<'PY'
@@ -80,25 +82,40 @@ jobs:
           assert read_odt_bytes(result)=="Edited"
           print("ODT smoke test passed")
           PY
-      - name: Собрать debug APK
+      - name: Подготовить ключ подписи
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          buildozer -v android debug
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$P4A_RELEASE_KEYSTORE_PASSWD"
+          test -n "$P4A_RELEASE_KEYALIAS"
+          test -n "$P4A_RELEASE_KEYALIAS_PASSWD"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$P4A_RELEASE_KEYSTORE"
+          test -s "$P4A_RELEASE_KEYSTORE"
+          keytool -list -keystore "$P4A_RELEASE_KEYSTORE" -storepass:env P4A_RELEASE_KEYSTORE_PASSWD >/dev/null
+      - name: Собрать подписанный Release APK
+        run: |
+          set -euo pipefail
+          buildozer -v android release
           mkdir -p dist
-          mapfile -t apks < <(find bin -maxdepth 1 -type f -name '*-debug.apk' -print)
+          mapfile -t apks < <(find bin -maxdepth 1 -type f -name '*-release.apk' ! -name '*unsigned*' -print)
           test "${#apks[@]}" -ge 1
           cp "${apks[0]}" dist/Documents.apk
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --verbose dist/Documents.apk
           ls -lh dist/Documents.apk
-      - name: Загрузить APK
+      - name: Загрузить Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: Documents-APK
+          name: Documents-Release-APK
           path: dist/Documents.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
       - name: Создать GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.0.3 dist/Documents.apk \
-            --title "Документы 1.0.3" \
-            --notes "Первый релиз приложения под новым названием «Документы». Включает исправление открытия PDF на Android с резервным режимом просмотра."
+          gh release create v1.0.4 dist/Documents.apk \
+            --title "Документы 1.0.4" \
+            --notes "Пользовательская Release-сборка APK, подписанная ключом разработчика."
