@@ -324,15 +324,25 @@ class DocumentLocalApp(MDApp):
             self.root.ids.status_label.text = "Ошибка открытия документа: " + str(exc)
 
     def _extract_intent_uri(self, incoming):
+        """Extract a document URI from Android VIEW/EDIT/SEND intents."""
         Intent = autoclass("android.content.Intent")
         action = incoming.getAction()
         uri = incoming.getData()
-        if action == Intent.ACTION_SEND:
+        if action in (Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE):
             uri = incoming.getParcelableExtra(Intent.EXTRA_STREAM)
-        elif action == Intent.ACTION_SEND_MULTIPLE:
-            shared_items = incoming.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
-            uri = shared_items.get(0) if shared_items is not None and shared_items.size() else None
+        if uri is None:
+            # Some share targets provide the file only through ClipData.
+            clip = incoming.getClipData()
+            if clip is not None and clip.getItemCount() > 0:
+                uri = clip.getItemAt(0).getUri()
         return action, uri
+
+    def _queue_incoming_document(self, uri):
+        """Open the URI on Kivy's next UI frame, after the root screen is ready."""
+        if uri is None:
+            return False
+        Clock.schedule_once(lambda _dt, value=uri: self.process_android_uri(value), 0.20)
+        return True
 
     def _open_shared_file(self, *_):
         if platform != "android":
@@ -342,27 +352,30 @@ class DocumentLocalApp(MDApp):
             incoming = current.getIntent()
             action, uri = self._extract_intent_uri(incoming)
             Intent = autoclass("android.content.Intent")
-            if uri is not None and action in (
+            accepted = action in (
                 Intent.ACTION_VIEW, Intent.ACTION_EDIT, Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE
-            ):
-                self.process_android_uri(uri)
+            )
+            queued = self._queue_incoming_document(uri) if accepted else False
+            # Clear the consumed launch intent so Android does not reopen the same
+            # document when the activity is recreated.
             current.setIntent(Intent(Intent.ACTION_MAIN))
-            return uri is not None
+            return queued
         except Exception as exc:
             self._show_open_error("Не удалось принять документ: " + str(exc))
             return False
 
     def on_new_intent(self, intent):
-        """Handle a second document delivered to an already running singleTask activity."""
+        """Handle a document sent while the app is already running."""
         try:
             current = autoclass("org.kivy.android.PythonActivity").mActivity
             current.setIntent(intent)
             action, uri = self._extract_intent_uri(intent)
             Intent = autoclass("android.content.Intent")
-            if uri is not None and action in (
+            accepted = action in (
                 Intent.ACTION_VIEW, Intent.ACTION_EDIT, Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE
-            ):
-                self.process_android_uri(uri)
+            )
+            if accepted:
+                self._queue_incoming_document(uri)
             current.setIntent(Intent(Intent.ACTION_MAIN))
         except Exception as exc:
             self._show_open_error("Не удалось открыть переданный документ: " + str(exc))
@@ -1301,27 +1314,21 @@ class DocumentLocalApp(MDApp):
         self._editor_selection_wrap("[highlight=#FFF176]", "[/highlight]")
 
     def _open_pdf_safely(self):
-        """Prefer the native Android PDF renderer, but keep PDFs readable if JNI fails."""
+        """Open PDFs as rendered pages; never silently replace the document with extracted text."""
         try:
+            if not self.current_file_bytes or not self.current_file_bytes.startswith(b"%PDF"):
+                raise ValueError("Файл не является корректным PDF или его содержимое повреждено.")
             self.show_pdf_viewer()
         except Exception as render_error:
-            # Some Android/Pyjnius combinations can reject PdfRenderer JNI
-            # arguments (for example, "Invalid ID: 63"). Do not fail the whole
-            # document-open operation: fall back to the bundled PDF text reader.
-            try:
-                text = self._get_processor().read_pdf_bytes(self.current_file_bytes)
-                self.root.ids.file_content_view.text = text
-                self.root.ids.save_btn.disabled = True
-                self.show_fullscreen_text_editor(text)
-                self.root.ids.status_label.text = (
-                    "PDF открыт в текстовом режиме. Ошибка графического просмотра: "
-                    + str(render_error)
-                )
-            except Exception as fallback_error:
-                raise RuntimeError(
-                    "Не удалось отобразить PDF: " + str(render_error)
-                    + ". Не удалось извлечь текст: " + str(fallback_error)
-                ) from fallback_error
+            self.root.ids.save_btn.disabled = True
+            self._write_startup_error(
+                "Ошибка полноценного PDF-просмотра " + str(self.current_file_name) +
+                ": " + repr(render_error)
+            )
+            self._show_open_error(
+                "Не удалось отобразить PDF как документ: " + str(render_error) +
+                ". Исходный PDF не изменён."
+            )
 
     def show_pdf_viewer(self):
         """Render PDF pages with Android PdfRenderer in a polished vertical reader."""
@@ -1333,7 +1340,6 @@ class DocumentLocalApp(MDApp):
         File = autoclass("java.io.File")
         ParcelFileDescriptor = autoclass("android.os.ParcelFileDescriptor")
         PdfRenderer = autoclass("android.graphics.pdf.PdfRenderer")
-        PdfPage = autoclass("android.graphics.pdf.PdfRenderer$Page")
         Rect = autoclass("android.graphics.Rect")
         Matrix = autoclass("android.graphics.Matrix")
         Bitmap = autoclass("android.graphics.Bitmap")
@@ -1380,7 +1386,7 @@ class DocumentLocalApp(MDApp):
                 # Passing Python None here can be mis-resolved by some Pyjnius builds.
                 destination = Rect(0, 0, bitmap_width, bitmap_height)
                 transform = Matrix()
-                page.render(bitmap, destination, transform, PdfPage.RENDER_MODE_FOR_DISPLAY)
+                page.render(bitmap, destination, transform, 1)  # PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY
                 page.close()
                 page_path = os.path.join(render_dir, "page_" + str(index + 1) + ".png")
                 output = FileOutputStream(page_path)
